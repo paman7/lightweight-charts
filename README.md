@@ -1,24 +1,26 @@
-# Gold Chart — Live XAU/USD + Drawing Tools
+# Lightweight Charts + Drawing Tools
 
-Combined starter: Lightweight Charts v5 and the drawing tools package (86 tools).
+A TradingView-style drawing workspace built with Lightweight Charts v5 and
+`lightweight-charts-drawing` (86 drawing tools).
 
-## Run
+## Included
+- All 86 drawing tools from the drawing-tools package, arranged in tool groups and sections
+- Trend lines, channels, pitchforks, Fibonacci/Gann, chart patterns, Elliott waves, cycles
+- Long/short positions, measurement tools, volume-based tools, shapes, arrows, text and notes
+- Drawing selection, multi-select, magnet, hide/show, clear, JSON import/export
+- Browser-local persistence
+- Mobile touch hit tolerance
+
+## Run locally
 ```bash
 npm install
 npm run dev
 ```
 
-## Market data
-The chart now uses XAUS.com public XAU/USD spot API:
-- Spot: `https://xaus.com/api/v1/spot?compact=1&unit=oz`
-- Recorded intraday series: `https://xaus.com/api/v1/intraday?symbol=xau&hours=48`
+The current candles are **synthetic demo candles**, not live XAUUSD prices. This lets you test the drawing tools before connecting your own data source. Once you provide your API/MT5 bridge format, connect it to `series.setData()` for historical bars and `series.update()` for live candles.
 
-The source publishes live/last-known spot with a `data_state` and timestamp. UI checks freshness and labels LIVE/STALE/OFFLINE. The chart polls the spot endpoint every 60 seconds (the provider caches spot at approximately 60 seconds). It loads 1-minute OHLC candles from the provider chart endpoint where available, and falls back to recorded spot samples around every 5 minutes. Fallback bars are derived from observed prices, not exchange volume or XM broker candles. XAUS spot may differ from your XM bid/ask spread and quote.
+## Deploy
+GitHub Actions builds and deploys the site from the `combined-drawing-tools` branch. In repository Settings → Pages, set the source to **GitHub Actions** if it is not already configured.
 
-Source: https://xaus.com/about/ (attribution appreciated).
-
-## GitHub Pages
-The site can be built with `npm run build` and deployed from `dist/`. Keep the provider attribution visible. No API key is embedded in this public frontend.
-
-## Drawing tools
-Grouped toolbar, selection, magnet, visibility, clear, JSON import/export and browser-local persistence.
+## Licensing
+See `LICENSE`, `LICENSE.DRAWING`, and `NOTICE` for upstream attribution and license details.
