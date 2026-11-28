@@ -3,6 +3,7 @@ import { CandlestickSeries, createChart, type Time } from "lightweight-charts";
 import { DrawingManager } from "lightweight-charts-drawing";
 import { initializeToolbar } from "./toolbar";
 
+const API = "https://xaus.com/api/v1";
 const chartEl = document.getElementById("chart");
 if (!chartEl) throw new Error("Missing #chart element");
 const chart = createChart(chartEl, {
@@ -17,30 +18,73 @@ const series = chart.addSeries(CandlestickSeries, {
   upColor: "#16a085", downColor: "#e04f5f", borderVisible: false,
   wickUpColor: "#16a085", wickDownColor: "#e04f5f",
 });
-const now = Math.floor(Date.now() / 60) * 60;
-const demoBars = Array.from({ length: 500 }, (_, i) => {
-  const time = (now - (500 - i) * 60) as Time;
-  const base = 2650 + Math.sin(i / 18) * 16 + Math.sin(i / 6) * 3.5 + i * 0.018;
-  const open = base + Math.sin(i * 1.4) * 0.9;
-  const close = base + Math.sin(i * 1.4 + 0.7) * 1.2;
-  return { time, open, high: Math.max(open, close) + 0.85, low: Math.min(open, close) - 0.85, close };
-});
-series.setData(demoBars);
-chart.timeScale().setVisibleLogicalRange({ from: 350, to: 510 });
+type Bar = { time: Time; open: number; high: number; low: number; close: number };
+let bars: Bar[] = [];
+const priceNode = document.getElementById("last-price");
+const feedNode = document.getElementById("feed-state");
+const updatedNode = document.getElementById("feed-updated");
+function status(state: string, detail = "") {
+  if (feedNode) { feedNode.textContent = state; feedNode.className = state === "LIVE" ? "feed-live" : "feed-stale"; }
+  if (updatedNode) updatedNode.textContent = detail;
+}
+function setPrice(value: number) { if (priceNode) priceNode.textContent = value.toFixed(2); }
+function parseState(data: any) {
+  const time = data.updated_at ?? data.data_state?.as_of;
+  const age = data.data_state?.age_seconds;
+  const parsedAge = typeof age === "number" ? age : time ? (Date.now() - Date.parse(time)) / 1000 : Infinity;
+  return { time, age: parsedAge, fresh: data.data_state?.status === "fresh" && parsedAge <= 180 };
+}
+function buildBars(points: {t:number;p:number}[]): Bar[] {
+  const map = new Map<number, number[]>();
+  for (const point of points) {
+    if (!Number.isFinite(point.t) || !Number.isFinite(point.p)) continue;
+    const bucket = Math.floor(point.t / 120) * 120; // XAUS intraday sampling is approximately every 2 minutes
+    const values = map.get(bucket) ?? []; values.push(point.p); map.set(bucket, values);
+  }
+  return [...map.entries()].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({
+    time:t as Time, open:v[0], high:Math.max(...v), low:Math.min(...v), close:v[v.length-1]
+  }));
+}
+async function loadHistory() {
+  const response = await fetch(API + "/intraday?symbol=xau&hours=48", { cache: "no-store" });
+  if (!response.ok) throw new Error("Gold intraday history HTTP " + response.status);
+  const data = await response.json();
+  bars = buildBars(data.points ?? []);
+  if (!bars.length) throw new Error("No real XAU spot history returned");
+  series.setData(bars);
+  chart.timeScale().fitContent();
+}
+async function refreshSpot() {
+  const response = await fetch(API + "/spot?compact=1&unit=oz", { cache: "no-store" });
+  if (!response.ok) throw new Error("Gold spot HTTP " + response.status);
+  const data = await response.json();
+  const value = Number(data.xau?.price ?? data.spot_usd_oz);
+  if (!Number.isFinite(value) || value <= 0) throw new Error("Invalid gold spot quote");
+  const freshness = parseState(data);
+  setPrice(value);
+  if (!bars.length) return;
+  const epoch = data.updated_at ? Math.floor(Date.parse(data.updated_at)/1000) : Math.floor(Date.now()/1000);
+  const bucket = Math.floor(epoch/120)*120 as Time;
+  const last = bars[bars.length-1];
+  if (Number(last.time) === Number(bucket)) {
+    const updated = {...last, high:Math.max(last.high,value), low:Math.min(last.low,value), close:value};
+    bars[bars.length-1]=updated; series.update(updated);
+  } else if (Number(bucket) > Number(last.time)) {
+    const next:Bar={time:bucket,open:last.close,high:Math.max(last.close,value),low:Math.min(last.close,value),close:value};
+    bars.push(next); if(bars.length>1600)bars.shift(); series.update(next);
+  }
+  status(freshness.fresh ? "LIVE" : "STALE", freshness.time ? "Source updated " + new Date(freshness.time).toLocaleTimeString() : "Source timestamp unavailable");
+}
 const drawings = new DrawingManager(chart, series, { magnet: "weak", touchHitTolerance: 18 });
 const STORE = "gold-chart-drawing-v1";
 try { drawings.importJSON(localStorage.getItem(STORE) ?? "[]"); } catch { /* ignore invalid saved drawings */ }
 drawings.on("change", () => localStorage.setItem(STORE, drawings.exportJSON()));
 initializeToolbar(drawings);
-const price = document.getElementById("last-price");
-const showPrice = (value: number) => { if (price) price.textContent = value.toFixed(2); };
-showPrice(demoBars.at(-1)!.close);
 
 document.getElementById("save")?.addEventListener("click", () => {
   const blob = new Blob([drawings.exportJSON()], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a"); a.href = url; a.download = "gold-drawings.json"; a.click();
-  URL.revokeObjectURL(url);
+  const url = URL.createObjectURL(blob); const a = document.createElement("a");
+  a.href = url; a.download = "gold-drawings.json"; a.click(); URL.revokeObjectURL(url);
 });
 document.getElementById("load")?.addEventListener("click", () => document.getElementById("import-file")?.click());
 document.getElementById("import-file")?.addEventListener("change", async (event) => {
@@ -49,15 +93,14 @@ document.getElementById("import-file")?.addEventListener("change", async (event)
 });
 document.getElementById("clear")?.addEventListener("click", () => { if (confirm("Delete all drawings?")) drawings.clear(); });
 
-// SIMULATED DEMO TICKS ONLY. This is not a live XAUUSD feed.
-// For live data, replace this timer with your broker/provider WebSocket adapter
-// and call series.update({ time, open, high, low, close }) per incoming candle.
-setInterval(() => {
-  const last = demoBars.at(-1)!;
-  const close = last.close + (Math.random() - 0.49) * 0.35;
-  const bar = { ...last, close, high: Math.max(last.high, close), low: Math.min(last.low, close) };
-  demoBars[demoBars.length - 1] = bar;
-  series.update(bar);
-  showPrice(close);
-}, 1500);
+(async () => {
+  status("CONNECTING", "Loading real XAU/USD spot feed");
+  try { await loadHistory(); await refreshSpot(); status("LIVE", "XAUS XAU/USD spot · source timestamp checked"); }
+  catch (error) { status("OFFLINE", (error as Error).message); }
+  // Poll public spot quote. Provider cadence and market state determine actual update frequency.
+  window.setInterval(async () => {
+    try { await refreshSpot(); }
+    catch (error) { status("OFFLINE", (error as Error).message); }
+  }, 30000);
+})();
 window.addEventListener("beforeunload", () => { drawings.destroy(); chart.remove(); });

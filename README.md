@@ -1,6 +1,6 @@
-# Gold Chart — Lightweight Charts + Drawing Tools
+# Gold Chart — Live XAU/USD + Drawing Tools
 
-Combined starter using the user-owned [Lightweight Charts fork](https://github.com/paman7/lightweight-charts) (v5.3.0) and the [drawing tools package](https://github.com/paman7/lightweight-charts-drawing) (v0.11.1).
+Combined starter: Lightweight Charts v5 and the drawing tools package (86 tools).
 
 ## Run
 ```bash
@@ -8,20 +8,17 @@ npm install
 npm run dev
 ```
 
-## Build
-```bash
-npm run build
-```
-Deploy the generated `dist/` folder with GitHub Pages or any static host.
+## Market data
+The chart now uses XAUS.com public XAU/USD spot API:
+- Spot: `https://xaus.com/api/v1/spot?compact=1&unit=oz`
+- Recorded intraday series: `https://xaus.com/api/v1/intraday?symbol=xau&hours=48`
 
-## Included
-- Lightweight Charts candlestick chart, crosshair and time/price scale
-- DrawingManager integration and grouped toolbar for the 86 drawing tools
-- Selection, magnet, hide/show and clear controls
-- JSON export/import and automatic browser-local drawing persistence
+The source publishes live/last-known spot with a `data_state` and timestamp. UI checks freshness and labels LIVE/STALE/OFFLINE. The chart polls every 30 seconds; upstream source sampling may be slower. The intraday history is sampled around every 2 minutes, so displayed 2m candles are aggregated from sampled spot points—not exchange volume or XM broker candles. XAUS spot may differ from your XM bid/ask spread and quote.
 
-## Market data status
-The starter currently uses generated **simulated demo candles**, not live gold prices. Replace the marked demo update adapter in `src/main.ts` with a broker or licensed market-data WebSocket/backend. Keep API secrets on the server, not in browser code.
+Source: https://xaus.com/about/ (attribution appreciated).
 
-## Attribution and license
-The chart library uses Apache-2.0 and requires retaining its license and TradingView attribution. The drawing package uses MIT and its notice must also be retained. See `LICENSE` and `LICENSE.DRAWING`.
+## GitHub Pages
+The site can be built with `npm run build` and deployed from `dist/`. Keep the provider attribution visible. No API key is embedded in this public frontend.
+
+## Drawing tools
+Grouped toolbar, selection, magnet, visibility, clear, JSON import/export and browser-local persistence.
