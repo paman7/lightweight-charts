@@ -13,7 +13,7 @@ The chart now uses XAUS.com public XAU/USD spot API:
 - Spot: `https://xaus.com/api/v1/spot?compact=1&unit=oz`
 - Recorded intraday series: `https://xaus.com/api/v1/intraday?symbol=xau&hours=48`
 
-The source publishes live/last-known spot with a `data_state` and timestamp. UI checks freshness and labels LIVE/STALE/OFFLINE. The chart polls every 30 seconds; upstream source sampling may be slower. The intraday history is sampled around every 2 minutes, so displayed 2m candles are aggregated from sampled spot points—not exchange volume or XM broker candles. XAUS spot may differ from your XM bid/ask spread and quote.
+The source publishes live/last-known spot with a `data_state` and timestamp. UI checks freshness and labels LIVE/STALE/OFFLINE. The chart polls the spot endpoint every 60 seconds (the provider caches spot at approximately 60 seconds). It loads 1-minute OHLC candles from the provider chart endpoint where available, and falls back to recorded spot samples around every 5 minutes. Fallback bars are derived from observed prices, not exchange volume or XM broker candles. XAUS spot may differ from your XM bid/ask spread and quote.
 
 Source: https://xaus.com/about/ (attribution appreciated).
 
